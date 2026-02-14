@@ -1,0 +1,31 @@
+{
+    "DESIGN_NAME": "openav1_synth_top",
+    "VERILOG_FILES": [
+        "dir::../rtl/openav1_synth_top.sv",
+        "dir::../rtl/intra_encode_top_synth.sv",
+        "dir::../rtl/dct4x4_synth.sv",
+        "dir::../rtl/dct4_1d.sv",
+        "dir::../rtl/quantizer_synth.sv",
+        "dir::../rtl/coeff_encoder.sv",
+        "dir::../rtl/bool_encoder.sv",
+        "dir::../rtl/coeff_bool_top.sv",
+        "dir::../rtl/clz16.sv",
+        "dir::../rtl/idct4_1d.sv",
+        "dir::../rtl/idct4x4.sv",
+        "dir::../rtl/inverse_quantizer_synth.sv",
+        "dir::../rtl/inverse_quant_idct_pipe_synth.sv",
+        "dir::../rtl/recon_pipeline_synth.sv"
+    ],
+    "CLOCK_PORT": "clk",
+    "CLOCK_PERIOD": 20.0,
+
+    "FP_SIZING": "absolute",
+    "DIE_AREA": "0 0 1500 1500",
+    "FP_CORE_UTIL": 65,
+
+    "PL_TARGET_DENSITY_PCT": 70,
+
+    "SYNTH_STRATEGY": "AREA 0",
+
+    "ERROR_ON_SYNTH_CHECKS": false
+}

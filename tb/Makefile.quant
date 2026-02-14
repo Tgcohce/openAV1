@@ -1,0 +1,34 @@
+# ============================================================================
+# Cocotb Makefile for standalone quantizer testbench
+# ============================================================================
+#
+# Usage:
+#   make -f Makefile.quant                — Run all quantizer tests (icarus)
+#   make -f Makefile.quant SIM=verilator  — Use Verilator
+#
+# ============================================================================
+
+SIM ?= icarus
+TOPLEVEL_LANG = verilog
+
+# SystemVerilog source files
+VERILOG_SOURCES = \
+    $(shell pwd)/../rtl/quantizer.sv
+
+TOPLEVEL = quantizer
+COCOTB_TEST_MODULES = test_quantizer
+
+export PYTHONPATH := $(shell pwd)/..
+
+ifeq ($(SIM),icarus)
+    COMPILE_ARGS += -g2012
+endif
+
+ifeq ($(SIM),verilator)
+    EXTRA_ARGS += --trace --timing -Wno-fatal --x-assign 0
+endif
+
+export COCOTB_RESULTS_FILE = results_quant.xml
+SIM_BUILD = sim_build_quant
+
+include $(shell cocotb-config --makefiles)/Makefile.sim

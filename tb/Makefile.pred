@@ -1,0 +1,22 @@
+# ============================================================================
+# Cocotb Makefile for dc_predictor testbench
+# ============================================================================
+
+SIM ?= icarus
+TOPLEVEL_LANG = verilog
+
+VERILOG_SOURCES = $(shell pwd)/../rtl/dc_predictor.sv
+
+TOPLEVEL = dc_predictor
+COCOTB_TEST_MODULES = test_predictor
+
+export PYTHONPATH := $(shell pwd)/..
+
+ifeq ($(SIM),icarus)
+    COMPILE_ARGS += -g2012
+endif
+
+export COCOTB_RESULTS_FILE = results_pred.xml
+SIM_BUILD = sim_build_pred
+
+include $(shell cocotb-config --makefiles)/Makefile.sim

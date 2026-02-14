@@ -1,0 +1,37 @@
+# ============================================================================
+# Cocotb Makefile for full DCT → Quantizer pipeline testbench
+# ============================================================================
+#
+# Usage:
+#   make -f Makefile.pipe                — Run all pipeline tests (icarus)
+#   make -f Makefile.pipe SIM=verilator  — Use Verilator
+#
+# ============================================================================
+
+SIM ?= icarus
+TOPLEVEL_LANG = verilog
+
+# SystemVerilog source files (order: submodules before top-level)
+VERILOG_SOURCES = \
+    $(shell pwd)/../rtl/dct4_1d.sv \
+    $(shell pwd)/../rtl/dct4x4.sv \
+    $(shell pwd)/../rtl/quantizer.sv \
+    $(shell pwd)/../rtl/dct_quant_pipe.sv
+
+TOPLEVEL = dct_quant_pipe
+COCOTB_TEST_MODULES = test_dct_quant
+
+export PYTHONPATH := $(shell pwd)/..
+
+ifeq ($(SIM),icarus)
+    COMPILE_ARGS += -g2012
+endif
+
+ifeq ($(SIM),verilator)
+    EXTRA_ARGS += --trace --timing -Wno-fatal --x-assign 0
+endif
+
+export COCOTB_RESULTS_FILE = results_pipe.xml
+SIM_BUILD = sim_build_pipe
+
+include $(shell cocotb-config --makefiles)/Makefile.sim

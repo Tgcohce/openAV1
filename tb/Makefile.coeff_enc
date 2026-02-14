@@ -1,0 +1,37 @@
+# ============================================================================
+# Cocotb Makefile for coeff_encoder + bool_encoder integration testbench
+# ============================================================================
+#
+# Usage:
+#   make -f Makefile.coeff_enc                — Run tests (icarus)
+#   make -f Makefile.coeff_enc SIM=verilator  — Use Verilator
+#
+# ============================================================================
+
+SIM ?= icarus
+TOPLEVEL_LANG = verilog
+
+# SystemVerilog source files (submodules before top-level)
+VERILOG_SOURCES = \
+    $(shell pwd)/../rtl/clz16.sv \
+    $(shell pwd)/../rtl/bool_encoder.sv \
+    $(shell pwd)/../rtl/coeff_encoder.sv \
+    $(shell pwd)/../rtl/coeff_bool_top.sv
+
+TOPLEVEL = coeff_bool_top
+COCOTB_TEST_MODULES = test_coeff_encoder
+
+export PYTHONPATH := $(shell pwd)/..
+
+ifeq ($(SIM),icarus)
+    COMPILE_ARGS += -g2012
+endif
+
+ifeq ($(SIM),verilator)
+    EXTRA_ARGS += --trace --timing -Wno-fatal --x-assign 0
+endif
+
+export COCOTB_RESULTS_FILE = results_coeff_enc.xml
+SIM_BUILD = sim_build_coeff_enc
+
+include $(shell cocotb-config --makefiles)/Makefile.sim

@@ -1,0 +1,37 @@
+# ============================================================================
+# Cocotb Makefile for inverse quantizer + inverse DCT pipeline testbench
+# ============================================================================
+#
+# Usage:
+#   make -f Makefile.inv                — Run tests (icarus)
+#   make -f Makefile.inv SIM=verilator  — Use Verilator
+#
+# ============================================================================
+
+SIM ?= icarus
+TOPLEVEL_LANG = verilog
+
+# SystemVerilog source files (submodules before top-level)
+VERILOG_SOURCES = \
+    $(shell pwd)/../rtl/idct4_1d.sv \
+    $(shell pwd)/../rtl/idct4x4.sv \
+    $(shell pwd)/../rtl/inverse_quantizer.sv \
+    $(shell pwd)/../rtl/inverse_quant_idct_pipe.sv
+
+TOPLEVEL = inverse_quant_idct_pipe
+COCOTB_TEST_MODULES = test_inverse
+
+export PYTHONPATH := $(shell pwd)/..
+
+ifeq ($(SIM),icarus)
+    COMPILE_ARGS += -g2012
+endif
+
+ifeq ($(SIM),verilator)
+    EXTRA_ARGS += --trace --timing -Wno-fatal --x-assign 0
+endif
+
+export COCOTB_RESULTS_FILE = results_inv.xml
+SIM_BUILD = sim_build_inv
+
+include $(shell cocotb-config --makefiles)/Makefile.sim

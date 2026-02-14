@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Cocotb build artifacts
+sim_build*/
+results*.xml
+*.vvp
+
+# Waveforms
+*.vcd
+*.fst
+
+# Simulation output
+sim/*.log
+
+# Synthesis runs (keep results/ reports)
+synth/runs/
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+nul
+
+# Claude Code
+.claude/
+
+# Editor
+*.swp
+*.swo
+*~
+
+# Encoded output
+*.ivf
+*.raw

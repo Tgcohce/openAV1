@@ -1,0 +1,22 @@
+[INFO PSM-0040] All shapes on net VPWR are connected.
+########## IR report #################
+Net              : VPWR
+Corner           : nom_tt_025C_1v80
+Supply voltage   : 1.80e+00 V
+Worstcase voltage: 1.68e+00 V
+Average voltage  : 1.80e+00 V
+Average IR drop  : 7.37e-04 V
+Worstcase IR drop: 1.16e-01 V
+Percentage drop  : 6.42 %
+######################################
+[INFO PSM-0040] All shapes on net VGND are connected.
+########## IR report #################
+Net              : VGND
+Corner           : nom_tt_025C_1v80
+Supply voltage   : 0.00e+00 V
+Worstcase voltage: 8.96e-02 V
+Average voltage  : 7.43e-04 V
+Average IR drop  : 7.43e-04 V
+Worstcase IR drop: 8.96e-02 V
+Percentage drop  : 4.98 %
+######################################

@@ -1,0 +1,36 @@
+# ============================================================================
+# Cocotb Makefile for intra_encode_top testbench
+# ============================================================================
+
+SIM ?= icarus
+TOPLEVEL_LANG = verilog
+
+# All RTL source files (submodules before top-level)
+VERILOG_SOURCES = \
+    $(shell pwd)/../rtl/dct4_1d.sv \
+    $(shell pwd)/../rtl/dct4x4.sv \
+    $(shell pwd)/../rtl/quantizer.sv \
+    $(shell pwd)/../rtl/clz16.sv \
+    $(shell pwd)/../rtl/bool_encoder.sv \
+    $(shell pwd)/../rtl/coeff_encoder.sv \
+    $(shell pwd)/../rtl/coeff_bool_top.sv \
+    $(shell pwd)/../rtl/idct4_1d.sv \
+    $(shell pwd)/../rtl/idct4x4.sv \
+    $(shell pwd)/../rtl/inverse_quantizer.sv \
+    $(shell pwd)/../rtl/inverse_quant_idct_pipe.sv \
+    $(shell pwd)/../rtl/recon_pipeline.sv \
+    $(shell pwd)/../rtl/intra_encode_top.sv
+
+TOPLEVEL = intra_encode_top
+COCOTB_TEST_MODULES = test_intra_encode
+
+export PYTHONPATH := $(shell pwd)/..
+
+ifeq ($(SIM),icarus)
+    COMPILE_ARGS += -g2012
+endif
+
+export COCOTB_RESULTS_FILE = results_intra.xml
+SIM_BUILD = sim_build_intra
+
+include $(shell cocotb-config --makefiles)/Makefile.sim
