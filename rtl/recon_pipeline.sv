@@ -31,7 +31,7 @@ module recon_pipeline #(
     input  logic        valid_in,
     input  logic [16*QOUT_WIDTH-1:0] qcoeff_packed,   // 16 × 16-bit quantized coefficients
     input  logic [7:0]  qindex,
-    input  logic [7:0]  pred_val,                      // DC prediction value (0-255)
+    input  logic [16*8-1:0] pred_packed,                 // 16 × 8-bit prediction pixels
 
     // Output
     output logic        valid_out,
@@ -74,19 +74,27 @@ module recon_pipeline #(
     // -----------------------------------------------------------------------
     // Prediction delay line: 3 cycles to align with IDCT output
     // -----------------------------------------------------------------------
-    logic [7:0] pred_d1, pred_d2, pred_d3;
+    logic [16*8-1:0] pred_pipe_d1, pred_pipe_d2, pred_pipe_d3;
 
     always @(posedge clk) begin
         if (!rst_n) begin
-            pred_d1 <= 8'd0;
-            pred_d2 <= 8'd0;
-            pred_d3 <= 8'd0;
+            pred_pipe_d1 <= {128{1'b0}};
+            pred_pipe_d2 <= {128{1'b0}};
+            pred_pipe_d3 <= {128{1'b0}};
         end else begin
-            pred_d1 <= pred_val;
-            pred_d2 <= pred_d1;
-            pred_d3 <= pred_d2;
+            pred_pipe_d1 <= pred_packed;
+            pred_pipe_d2 <= pred_pipe_d1;
+            pred_pipe_d3 <= pred_pipe_d2;
         end
     end
+
+    // Unpack delayed prediction for per-pixel add
+    logic [7:0] pred_pixel [0:15];
+    generate
+        for (g = 0; g < 16; g++) begin : gen_unpack_pred
+            assign pred_pixel[g] = pred_pipe_d3[g*8 +: 8];
+        end
+    endgenerate
 
     // -----------------------------------------------------------------------
     // Add prediction + clamp to [0,255] (combinational)
@@ -106,7 +114,7 @@ module recon_pipeline #(
 
     always @(*) begin
         for (int i = 0; i < 16; i++) begin
-            recon_sum[i] = $signed({1'b0, pred_d3}) + idct_residual[i];
+            recon_sum[i] = $signed({1'b0, pred_pixel[i]}) + idct_residual[i];
             if (recon_sum[i] < 0)
                 recon_clamped[i] = 8'd0;
             else if (recon_sum[i] > 255)

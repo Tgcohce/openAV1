@@ -31,6 +31,28 @@ nul
 *.swo
 *~
 
-# Encoded output
+# Encoded output / test artifacts
 *.ivf
 *.raw
+*.y4m
+
+# Debug scripts (not part of project)
+debug_*.py
+test_dav1d_sizes.py
+test_phase7.py
+golden/debug_*.py
+golden/generate_full_coeff_cdfs.py
+golden/parse_cdfs.py
+golden/av1_dct4x4.py
+scripts/debug_*.py
+scripts/hex_compare.py
+scripts/test_br_fix.py
+scripts/test_cdf_update.py
+scripts/test_eob.py
+scripts/test_real_encode.py
+scripts/compare_encoders.py
+scripts/decode_tile.py
+scripts/reference_encode.py
+
+# Render presets (keep only hero image)
+docs/openav1_*_*.png

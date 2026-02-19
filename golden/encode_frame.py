@@ -25,7 +25,13 @@ from golden.av1_tile import encode_flat_tile, encode_real_tile
 from golden.av1_dct4x4 import av1_forward_dct4x4, av1_inverse_dct4x4
 from golden.quantize import quantize_block_recip
 from golden.inverse_quant import dequantize_block
-from golden.predictor import predict_block, compute_residual, reconstruct_block
+from golden.predictor import predict_block as dc_predict_block, compute_residual, reconstruct_block
+from golden.directional_pred import (
+    predict_block as dir_predict_block, DC_PRED,
+    compute_residual as dir_compute_residual,
+    reconstruct_block as dir_reconstruct_block,
+)
+from golden.mode_decision import choose_best_mode
 
 
 def encode_frame_obus(width, height, qindex=100):
@@ -86,10 +92,10 @@ def _pixels_to_image(pixels, width, height):
     return image
 
 
-def encode_real_frame_obus(width, height, qindex, pixels):
+def encode_real_frame_obus(width, height, qindex, pixels, use_mode_decision=True):
     """Build OBUs for a frame with real image data.
 
-    Runs the full encode pipeline: predict → DCT → quant → recon feedback,
+    Runs the full encode pipeline: predict -> DCT -> quant -> recon feedback,
     then encodes the quantized coefficients into the AV1 bitstream.
 
     Args:
@@ -97,6 +103,7 @@ def encode_real_frame_obus(width, height, qindex, pixels):
         height: frame height in pixels (multiple of 4, max 64)
         qindex: quantization index (0-255)
         pixels: flat sequence of width*height grayscale pixel values (0-255)
+        use_mode_decision: if True, try all 9 intra modes per block (SAD-based)
 
     Returns:
         bytes: concatenated OBUs for one frame
@@ -112,6 +119,7 @@ def encode_real_frame_obus(width, height, qindex, pixels):
 
     # Encode all blocks in raster order with feedback
     block_coeffs = {}
+    block_modes = {}
     for br in range(blocks_h):
         for bc in range(blocks_w):
             # Extract original 4x4 block
@@ -123,38 +131,77 @@ def encode_real_frame_obus(width, height, qindex, pixels):
                 orig.append(row)
 
             # Get neighbor pixels from reconstructed buffer
-            if br > 0:
+            has_above = br > 0
+            has_left = bc > 0
+            if has_above:
                 above = [recon[br * 4 - 1][bc * 4 + c] for c in range(4)]
             else:
                 above = None
-            if bc > 0:
+            if has_left:
                 left = [recon[br * 4 + r][bc * 4 - 1] for r in range(4)]
             else:
                 left = None
 
-            # Predict → residual → DCT → quantize
-            pred = predict_block(above, left)
-            residual = compute_residual(orig, pred)
+            # Above-left corner pixel
+            above_left = None
+            if has_above and has_left:
+                above_left = recon[br * 4 - 1][bc * 4 - 1]
+            elif has_above:
+                above_left = above[0] if above else 128
+            elif has_left:
+                above_left = left[0] if left else 128
+
+            # Above-right extension: pixels from block to the right of above
+            has_above_right = has_above and (bc + 1) < blocks_w
+            above_right = None
+            if has_above_right:
+                above_right = [recon[br * 4 - 1][(bc + 1) * 4 + c]
+                               for c in range(4)]
+
+            # Below-left extension: pixels from block below left
+            has_below_left = has_left and (br + 1) < blocks_h
+            below_left = None
+            if has_below_left:
+                # These come from already-reconstructed blocks
+                # Only available if the block below-left was already encoded
+                # In raster scan, below-left is NOT yet encoded, so not available
+                has_below_left = False
+
+            # Mode decision
+            if use_mode_decision:
+                best_mode, pred, _ = choose_best_mode(
+                    orig, above, left, above_left,
+                    has_above, has_left,
+                    has_above_right, has_below_left,
+                    above_right, below_left
+                )
+            else:
+                best_mode = DC_PRED
+                pred = dc_predict_block(above, left)
+
+            # Residual -> DCT -> quantize
+            residual = dir_compute_residual(orig, pred)
             dct_coeffs = av1_forward_dct4x4(residual)
             qcoeffs = quantize_block_recip(dct_coeffs, qindex)
 
-            # Store coefficients for tile encoder (flatten 4x4 → flat 16)
-            mi_r, mi_c = br, bc  # MI coords = block coords for 4x4
+            # Store coefficients and mode for tile encoder
+            mi_r, mi_c = br, bc
             flat_qcoeffs = [qcoeffs[r][c] for r in range(4) for c in range(4)]
             block_coeffs[(mi_r, mi_c)] = flat_qcoeffs
+            block_modes[(mi_r, mi_c)] = best_mode
 
-            # Local decode for feedback
+            # Local decode for feedback (must use SAME prediction as encoder)
             recon_coeffs = dequantize_block(qcoeffs, qindex)
             decoded_residual = av1_inverse_dct4x4(recon_coeffs)
-            recon_block = reconstruct_block(pred, decoded_residual)
+            recon_block = dir_reconstruct_block(pred, decoded_residual)
 
             # Store in reconstruction buffer
             for r in range(4):
                 for c in range(4):
                     recon[br * 4 + r][bc * 4 + c] = recon_block[r][c]
 
-    # Encode tile data with real coefficients
-    tile_data = encode_real_tile(width, height, qindex, block_coeffs)
+    # Encode tile data with real coefficients and modes
+    tile_data = encode_real_tile(width, height, qindex, block_coeffs, block_modes)
 
     # Build OBUs
     td_obu = make_obu(OBU_TEMPORAL_DELIMITER, b'')

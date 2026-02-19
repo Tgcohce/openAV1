@@ -201,25 +201,28 @@ module intra_encode_top #(
     // =====================================================================
     // 7. Reconstruction Pipeline (Inverse Quant → IDCT → Add Pred → Clamp)
     // =====================================================================
-    // Additional delay lines for qindex and pred_val (4 cycles from input)
+    // Additional delay lines for qindex and pred (4 cycles from input)
     logic [7:0] qindex_d3, qindex_d4;
-    logic [7:0] pred_d1, pred_d2, pred_d3, pred_d4;
+    logic [16*8-1:0] pred_packed_d1, pred_packed_d2, pred_packed_d3, pred_packed_d4;
+
+    // Replicate DC pred_val into all 16 pixels
+    wire [16*8-1:0] pred_packed_dc = {16{pred_val}};
 
     always @(posedge clk) begin
         if (!rst_n) begin
-            qindex_d3 <= 8'd0;
-            qindex_d4 <= 8'd0;
-            pred_d1   <= 8'd0;
-            pred_d2   <= 8'd0;
-            pred_d3   <= 8'd0;
-            pred_d4   <= 8'd0;
+            qindex_d3      <= 8'd0;
+            qindex_d4      <= 8'd0;
+            pred_packed_d1 <= {128{1'b0}};
+            pred_packed_d2 <= {128{1'b0}};
+            pred_packed_d3 <= {128{1'b0}};
+            pred_packed_d4 <= {128{1'b0}};
         end else begin
-            qindex_d3 <= qindex_d2;
-            qindex_d4 <= qindex_d3;
-            pred_d1   <= pred_val;
-            pred_d2   <= pred_d1;
-            pred_d3   <= pred_d2;
-            pred_d4   <= pred_d3;
+            qindex_d3      <= qindex_d2;
+            qindex_d4      <= qindex_d3;
+            pred_packed_d1 <= pred_packed_dc;
+            pred_packed_d2 <= pred_packed_d1;
+            pred_packed_d3 <= pred_packed_d2;
+            pred_packed_d4 <= pred_packed_d3;
         end
     end
 
@@ -233,7 +236,7 @@ module intra_encode_top #(
         .valid_in       (quant_valid),
         .qcoeff_packed  (quant_out_packed),
         .qindex         (qindex_d4),
-        .pred_val       (pred_d4),
+        .pred_packed    (pred_packed_d4),
         .valid_out      (recon_valid),
         .recon_packed   (recon_packed)
     );

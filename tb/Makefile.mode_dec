@@ -1,0 +1,25 @@
+# ============================================================================
+# Cocotb Makefile for mode_decision testbench
+# ============================================================================
+
+SIM ?= icarus
+TOPLEVEL_LANG = verilog
+
+VERILOG_SOURCES = \
+    $(shell pwd)/../rtl/directional_predictor.sv \
+    $(shell pwd)/../rtl/sad_4x4.sv \
+    $(shell pwd)/../rtl/mode_decision.sv
+
+TOPLEVEL = mode_decision
+COCOTB_TEST_MODULES = test_mode_decision
+
+export PYTHONPATH := $(shell pwd)/..
+
+ifeq ($(SIM),icarus)
+    COMPILE_ARGS += -g2012
+endif
+
+export COCOTB_RESULTS_FILE = results_mode_dec.xml
+SIM_BUILD = sim_build_mode_dec
+
+include $(shell cocotb-config --makefiles)/Makefile.sim

@@ -1,0 +1,23 @@
+# ============================================================================
+# Cocotb Makefile for directional_predictor testbench
+# ============================================================================
+
+SIM ?= icarus
+TOPLEVEL_LANG = verilog
+
+VERILOG_SOURCES = \
+    $(shell pwd)/../rtl/directional_predictor.sv
+
+TOPLEVEL = directional_predictor
+COCOTB_TEST_MODULES = test_directional_pred
+
+export PYTHONPATH := $(shell pwd)/..
+
+ifeq ($(SIM),icarus)
+    COMPILE_ARGS += -g2012
+endif
+
+export COCOTB_RESULTS_FILE = results_dir_pred.xml
+SIM_BUILD = sim_build_dir_pred
+
+include $(shell cocotb-config --makefiles)/Makefile.sim

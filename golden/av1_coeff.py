@@ -34,7 +34,7 @@ from golden.av1_coeff_cdfs import (
 # ── Constants ──────────────────────────────────────────────────────
 
 # Diagonal zigzag scan order for TX_4X4, TX_CLASS_2D
-# Maps scan index → raster index (row*4 + col)
+# Maps scan index -> raster index (row*4 + col)
 SCAN_4X4_2D = [0, 1, 4, 8, 5, 2, 3, 6, 9, 12, 13, 10, 7, 11, 14, 15]
 
 NUM_BASE_LEVELS = 2       # coeff_base codes min(level, 3)
@@ -287,7 +287,8 @@ class AV1CoeffWriter:
             tx_type_cdf:  CDF for tx_type (5 symbols, Set2); if None, tx_type not coded
 
         Returns:
-            (is_skip, dc_sign): is_skip=True if all zero, dc_sign=sign of DC coeff
+            (is_skip, dc_sign): is_skip=True if all zero, dc_sign per AV1 spec
+            (0=zero DC, 1=negative DC, 2=positive DC)
         """
         enc = self.enc
 
@@ -399,7 +400,8 @@ class AV1CoeffWriter:
             if raster_pos == 0:
                 # DC coefficient: use CDF-coded sign
                 enc.encode_symbol(sign, self.dc_sign_cdfs[dc_sign_ctx], 2)
-                dc_sign_val = sign
+                # AV1 spec DcSign: 1=negative, 2=positive (0=zero, set at init)
+                dc_sign_val = 1 if sign else 2
             else:
                 # AC coefficient: literal bit at 50%
                 enc.encode_bool(sign, CDF_PROB_TOP >> 1)
@@ -448,7 +450,7 @@ if __name__ == "__main__":
     is_skip, dc_sign = writer.encode_coeffs(qcoeffs)
     data = enc.finalize()
     check(is_skip == False, f"is_skip: {is_skip}")
-    check(dc_sign == 0, f"dc_sign: {dc_sign}")
+    check(dc_sign == 2, f"dc_sign: {dc_sign}")
     check(len(data) > 0, "produced bytes")
     print(f"  {len(data)} bytes, dc_sign={dc_sign}")
 

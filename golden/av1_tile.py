@@ -166,7 +166,7 @@ class TileState:
         self.y_modes = [[DC_PRED] * mi_cols for _ in range(mi_rows)]
         # Skips[r][c] = skip flag
         self.skips = [[0] * mi_cols for _ in range(mi_rows)]
-        # DC sign tracking: 0=positive/zero, 1=negative
+        # DC sign tracking (AV1 DcSign): 0=zero DC, 1=negative, 2=positive
         self.dc_signs = [[0] * mi_cols for _ in range(mi_rows)]
 
     def set_block(self, r, c, bsize_log2, y_mode, skip, dc_sign=0):
@@ -208,17 +208,25 @@ class TileState:
     def get_dc_sign_ctx(self, r, c):
         """Compute DC sign context from neighbor DC signs.
 
+        Uses AV1 spec 3-state DcSign: 0=zero DC (no contribution),
+        1=negative DC, 2=positive DC.
+
         Returns 0 (balanced/no neighbors), 1 (more negative), or 2 (more positive).
         """
-        # Count positive and negative DC signs from above and left
-        dc_sign_above = self.dc_signs[r - 1][c] if r > 0 else 0
-        dc_sign_left = self.dc_signs[r][c - 1] if c > 0 else 0
-        # Convert: 0=positive → +1, 1=negative → -1, but only if neighbor exists
         s = 0
-        if r > 0 and not self.skips[r - 1][c]:
-            s += -1 if dc_sign_above else 1
-        if c > 0 and not self.skips[r][c - 1]:
-            s += -1 if dc_sign_left else 1
+        if r > 0:
+            dc_sign_above = self.dc_signs[r - 1][c]
+            if dc_sign_above == 1:
+                s -= 1  # negative DC
+            elif dc_sign_above == 2:
+                s += 1  # positive DC
+            # dc_sign_above == 0: zero DC, no contribution
+        if c > 0:
+            dc_sign_left = self.dc_signs[r][c - 1]
+            if dc_sign_left == 1:
+                s -= 1  # negative DC
+            elif dc_sign_left == 2:
+                s += 1  # positive DC
         if s < 0:
             return 1  # more negative
         elif s > 0:
@@ -237,6 +245,55 @@ class TileState:
         else:
             left_mode = DC_PRED
         return Intra_Mode_Context[above_mode], Intra_Mode_Context[left_mode]
+
+
+# ── Partition Gather Functions (for edge decisions at bsl >= 2) ─────
+#
+# When a block extends beyond the frame boundary, libaom creates a gathered
+# 2-element CDF from the full 10-symbol partition CDF and decodes a 2-way
+# HORZ-vs-SPLIT or VERT-vs-SPLIT decision via aom_read_cdf(r, cdf, 2, ...).
+#
+# See libaom: partition_gather_vert_alike / partition_gather_horz_alike
+# in av1/common/av1_common_int.h
+#
+# Partition type indices (10-symbol CDF):
+#   0=NONE, 1=HORZ, 2=VERT, 3=SPLIT,
+#   4=HORZ_A, 5=HORZ_B, 6=VERT_A, 7=VERT_B,
+#   8=HORZ_4, 9=VERT_4
+
+def _gather_vert_alike(cdf):
+    """Gather CDF for bottom edge (!has_rows, has_cols).
+
+    Creates a 2-element CDF where:
+      symbol 0 = HORZ (non-split): P(NONE) + P(HORZ) + P(HORZ_B) + P(HORZ_4)
+      symbol 1 = SPLIT
+
+    Matches libaom partition_gather_vert_alike().
+    """
+    # In our increasing CDF: P(i) = cdf[i] - cdf[i-1], with cdf[-1] = 0
+    p_none = cdf[0]
+    p_horz = cdf[1] - cdf[0]
+    p_horz_b = cdf[5] - cdf[4]
+    p_horz_4 = cdf[8] - cdf[7]
+    p_nonsplit = p_none + p_horz + p_horz_b + p_horz_4
+    return [p_nonsplit, CDF_PROB_TOP, 0]
+
+
+def _gather_horz_alike(cdf):
+    """Gather CDF for right edge (has_rows, !has_cols).
+
+    Creates a 2-element CDF where:
+      symbol 0 = VERT (non-split): P(NONE) + P(VERT) + P(VERT_B) + P(VERT_4)
+      symbol 1 = SPLIT
+
+    Matches libaom partition_gather_horz_alike().
+    """
+    p_none = cdf[0]
+    p_vert = cdf[2] - cdf[1]
+    p_vert_b = cdf[7] - cdf[6]
+    p_vert_4 = cdf[9] - cdf[8]
+    p_nonsplit = p_none + p_vert + p_vert_b + p_vert_4
+    return [p_nonsplit, CDF_PROB_TOP, 0]
 
 
 # ── Tile Encoder ────────────────────────────────────────────────────
@@ -347,10 +404,11 @@ class AV1TileEncoder:
 
         # 4x4 block: encode the block directly (no partition symbol)
         if bsize_log2 == 0:
-            entry = block_data.get((r, c), (1, None))
+            entry = block_data.get((r, c), (1, None, DC_PRED))
             skip = entry[0]
             qcoeffs = entry[1] if len(entry) > 1 else None
-            self._encode_block(r, c, skip, DC_PRED, qcoeffs)
+            y_mode = entry[2] if len(entry) > 2 else DC_PRED
+            self._encode_block(r, c, skip, y_mode, qcoeffs)
             return
 
         # Check if the block extends beyond the frame
@@ -365,21 +423,26 @@ class AV1TileEncoder:
             self._encode_partition(r, c, bsize_log2, PARTITION_SPLIT)
         elif has_cols:
             # Has width but not height -> 2-way: HORZ(0) vs SPLIT(1)
-            # Uses dav1d's decode_bool_adapt with cdf[PARTITION_HORZ] as
-            # the boolean threshold and cdf[PARTITION_VERT] as the count.
             ctx = self.state.get_partition_ctx(r, c, bsize_log2)
             cdf = self.partition_cdfs[bsize_log2][ctx]
-            # We want SPLIT, so bit = 1
-            # encode_bool_adapt modifies cdf in-place at offset
-            self.enc.encode_bool_adapt(1, cdf, PARTITION_HORZ)
+            if bsize_log2 == 1:
+                # 4-type CDF: use decode_bool_adapt at &cdf[PARTITION_HORZ]
+                self.enc.encode_bool_adapt(1, cdf, PARTITION_HORZ)
+            else:
+                # 10-type CDF: gather into 2-element CDF, use aom_read_cdf
+                gathered = _gather_vert_alike(cdf)
+                self.enc.encode_symbol(1, gathered, 2, update=False)
         elif has_rows:
             # Has height but not width -> 2-way: VERT(0) vs SPLIT(1)
-            # Uses decode_bool_adapt with cdf[PARTITION_VERT] as threshold
-            # and cdf[PARTITION_SPLIT] (=32768) as count.
             ctx = self.state.get_partition_ctx(r, c, bsize_log2)
             cdf = self.partition_cdfs[bsize_log2][ctx]
-            # We want SPLIT, so bit = 1
-            self.enc.encode_bool_adapt(1, cdf, PARTITION_VERT)
+            if bsize_log2 == 1:
+                # 4-type CDF: use decode_bool_adapt at &cdf[PARTITION_VERT]
+                self.enc.encode_bool_adapt(1, cdf, PARTITION_VERT)
+            else:
+                # 10-type CDF: gather into 2-element CDF, use aom_read_cdf
+                gathered = _gather_horz_alike(cdf)
+                self.enc.encode_symbol(1, gathered, 2, update=False)
         # else: neither fits -> implicit SPLIT, no symbol coded
 
         # Always recurse into 4 sub-blocks for SPLIT
@@ -435,14 +498,15 @@ def encode_flat_tile(width, height, qindex):
     return encoder.encode_tile(block_data)
 
 
-def encode_real_tile(width, height, qindex, block_coeffs):
+def encode_real_tile(width, height, qindex, block_coeffs, block_modes=None):
     """Encode a tile with real coefficient data.
 
     Args:
         width:        frame width (multiple of 4)
         height:       frame height (multiple of 4)
         qindex:       quantization index (0-255)
-        block_coeffs: dict mapping (mi_row, mi_col) → flat list of 16 qcoeffs
+        block_coeffs: dict mapping (mi_row, mi_col) -> flat list of 16 qcoeffs
+        block_modes:  dict mapping (mi_row, mi_col) -> y_mode (0-8), or None for DC
 
     Returns:
         bytes: entropy-coded tile data
@@ -456,9 +520,12 @@ def encode_real_tile(width, height, qindex, block_coeffs):
             if (r, c) in block_coeffs:
                 qcoeffs = block_coeffs[(r, c)]
                 skip = 1 if all(q == 0 for q in qcoeffs) else 0
-                block_data[(r, c)] = (skip, qcoeffs)
+                y_mode = DC_PRED
+                if block_modes and (r, c) in block_modes:
+                    y_mode = block_modes[(r, c)]
+                block_data[(r, c)] = (skip, qcoeffs, y_mode)
             else:
-                block_data[(r, c)] = (1, None)
+                block_data[(r, c)] = (1, None, DC_PRED)
 
     encoder = AV1TileEncoder(width, height, qindex)
     return encoder.encode_tile(block_data)
