@@ -59,13 +59,6 @@ openav1/
 ├── .gitignore
 ├── requirements.txt
 ├── docs/
-│   ├── phase1_transform.md          # DCT architecture doc
-│   ├── phase2_quantizer.md          # Quantizer architecture doc
-│   ├── phase4_predictor.md          # Intra prediction + full pipeline doc
-│   ├── phase5_bitstream.md          # AV1 bitstream format + tile encoding doc
-│   ├── phase6_synthesis.md          # V1 chip synthesis results + methodology
-│   ├── phase7_directional.md        # Directional prediction golden model doc
-│   ├── phase9_synthesis.md          # V2 chip synthesis results + methodology
 │   └── openav1_layout.png           # Chip layout image
 ├── golden/
 │   ├── dct4x4.py                    # Forward DCT golden model

@@ -56,3 +56,6 @@ scripts/reference_encode.py
 
 # Render presets (keep only hero image)
 docs/openav1_*_*.png
+
+# Phase architecture docs (local reference only)
+docs/phase*.md
